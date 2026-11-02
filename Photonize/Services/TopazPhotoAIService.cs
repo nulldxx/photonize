@@ -12,6 +12,21 @@ public class TopazPhotoAIService
     private const string TopazExeName = "tpai.exe";
 
     /// <summary>
+    /// Image formats an upscale will hand to tpai. Videos are not here because tpai
+    /// cannot read them, and raw (.dng) is not here because Topaz writes DNG rather
+    /// than reading it, and the post-process step opens its output with ImageSharp,
+    /// which cannot read DNG either.
+    /// </summary>
+    public static readonly IReadOnlyList<string> SupportedExtensions = new[]
+    {
+        ".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif", ".tiff", ".tif"
+    };
+
+    /// <summary>True when <paramref name="filePath"/> is a format Topaz Photo AI can upscale.</summary>
+    public static bool IsSupportedInput(string filePath) =>
+        SupportedExtensions.Contains(Path.GetExtension(filePath), StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
     /// Checks if Topaz Photo AI is installed by looking for tpai.exe
     /// </summary>
     public bool IsTopazInstalled()
@@ -67,10 +82,9 @@ public class TopazPhotoAIService
         {
             if (item.IsFolder && Directory.Exists(item.FilePath))
             {
-                // Get all image files in the folder
-                var imageExtensions = new[] { ".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif", ".tiff" };
+                // Get all image files in the folder that Topaz can take
                 var imageFiles = Directory.GetFiles(item.FilePath)
-                    .Where(f => imageExtensions.Contains(Path.GetExtension(f).ToLowerInvariant()))
+                    .Where(IsSupportedInput)
                     .ToList();
 
                 foreach (var imageFile in imageFiles)
@@ -83,7 +97,7 @@ public class TopazPhotoAIService
                     });
                 }
             }
-            else if (!item.IsFolder)
+            else if (!item.IsFolder && IsSupportedInput(item.FilePath))
             {
                 expandedPhotos.Add(item);
             }

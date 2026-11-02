@@ -1382,11 +1382,11 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     }
 
     /// <summary>Appends a note about files the export could not take, if there were any.</summary>
-    private static string WithSkippedNote(string message, int skippedCount) =>
+    private static string WithSkippedNote(string message, int skippedCount, string action = "exported") =>
         skippedCount == 0
             ? message
             : $"{message}\n\n{skippedCount} video or raw file{(skippedCount == 1 ? "" : "s")} skipped — " +
-              "these formats cannot be exported.";
+              $"these formats cannot be {action}.";
 
     private async Task ExportToWebPAsync(PhotoItem? photo)
     {
@@ -1637,24 +1637,30 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
 
     private async Task ExportToPhotoAIAsync(PhotoItem? photo)
     {
-        // Determine which photos/folders to export
-        List<PhotoItem> photosToExport = new List<PhotoItem>();
+        // The selection (folders included), or the right-clicked item as a fallback.
+        // Files Topaz cannot take — videos and raw — are dropped and counted, so a
+        // Select All over a mixed folder upscales the images instead of failing on
+        // every clip. See TopazPhotoAIService.SupportedExtensions for why raw is out.
+        var candidates = _selectedPhotos.Count > 0
+            ? _selectedPhotos.ToList()
+            : photo != null
+                ? new List<PhotoItem> { photo }
+                : new List<PhotoItem>();
 
-        // If there are selected photos in the list, export all of them (including folders).
-        // Raw files are dropped: Topaz emits DNG rather than consuming it, and the
-        // post-process step reads the result with ImageSharp, which cannot open one.
-        if (_selectedPhotos.Count > 0)
-        {
-            photosToExport.AddRange(_selectedPhotos.Where(p => !p.IsRaw));
-        }
-        // Otherwise export the single photo/folder from context menu (fallback for right-click without selection)
-        else if (photo != null && !photo.IsRaw)
-        {
-            photosToExport.Add(photo);
-        }
+        var photosToExport = candidates
+            .Where(p => p.IsFolder || TopazPhotoAIService.IsSupportedInput(p.FilePath))
+            .ToList();
+        var skippedCount = candidates.Count - photosToExport.Count;
 
         if (photosToExport.Count == 0)
+        {
+            if (skippedCount > 0)
+            {
+                StatusMessage = $"Nothing to upscale — {skippedCount} video or raw " +
+                                $"file{(skippedCount == 1 ? "" : "s")} skipped.";
+            }
             return;
+        }
 
         // Check for existing files and ask about overwriting BEFORE showing progress dialog
         Func<List<string>, OverwriteOption> overwriteCallback = (existingFiles) =>
@@ -1732,6 +1738,9 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
 
             // Close the progress dialog
             progressDialog.Close();
+
+            if (success)
+                message = WithSkippedNote(message, skippedCount, "upscaled with Topaz Photo AI");
 
             StatusMessage = message;
 
