@@ -123,7 +123,12 @@ See [`macos/README.md`](macos/README.md) for full macOS documentation.
    - Move your mouse left and right to compare the images side-by-side
    - Press ESC or click "✕ Close" to exit the comparison view
 
-8. **Trim, Slice or Splice Videos** (Optional, Windows)
+8. **Convert Film Negatives** (Optional, Windows)
+   - Select the DNG scans, right-click one and choose **Convert negative to positive...**
+   - Check each frame's crop and tone, then click **Convert**. Compressed DNG positives are written to a `dng-positive` folder and the originals are left alone
+   - The DNGs must have been saved with lossy compression; Adobe DNG Converter can re-save others
+
+9. **Trim, Slice or Splice Videos** (Optional, Windows)
    - Right-click a video and choose **Video ▸ Extract clip...** to pull one clip out of it
      - A preview sits above a filmstrip of the whole video; drag the handle at each end inwards to choose the range, the way the iPhone's trimmer works
      - Dragging a handle scrubs the preview to it, and the read-out shows the range and its length. The play button previews just the selection
@@ -138,7 +143,7 @@ See [`macos/README.md`](macos/README.md) for full macOS documentation.
      - Matching clips are joined losslessly; clips that differ in resolution, frame rate or audio are re-encoded to match the first
    - All three require [FFmpeg](https://www.ffmpeg.org/download.html). The **Video** menu is hidden when it is not installed
 
-9. **Apply Rename**
+10. **Apply Rename**
    - Click **"✓ Apply"** (enabled when you have pending changes)
    - Confirm the operation
    - All photos are renamed: `prefix-00001.jpg`, `prefix-00002.jpg`, `prefix-00003.jpg`, etc.
@@ -153,7 +158,8 @@ See [`macos/README.md`](macos/README.md) for full macOS documentation.
 - TIFF (.tif, .tiff)
 - Adobe DNG (.dng) — shown from the JPEG preview embedded in the file, so both
   uncompressed and compressed raw appear. DNGs can be browsed, reordered, tagged
-  and renamed, but not exported, upscaled or auto-captioned.
+  and renamed, but not exported, upscaled or auto-captioned. Windows can convert
+  scans of film negatives to positives.
 
 ## Supported Video Formats
 

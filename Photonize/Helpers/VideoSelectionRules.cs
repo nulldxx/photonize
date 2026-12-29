@@ -3,7 +3,8 @@ using Photonize.Models;
 namespace Photonize.Helpers;
 
 /// <summary>
-/// Works out which tiles Slice and Splice act on.
+/// Works out which tiles a file-type-specific operation acts on: Slice, Splice and
+/// Extract clip for videos, and Convert negative for raw files.
 ///
 /// A right-click does not change the WPF selection, so the clicked tile is only
 /// treated as part of a multi-item operation when it is actually inside the
@@ -17,7 +18,11 @@ public static class VideoSelectionRules
     /// Every video in <paramref name="candidates"/>, in grid order, with folders,
     /// the ".." tile, stills and raw files dropped and duplicates removed.
     /// </summary>
-    private static List<PhotoItem> VideosOnly(IEnumerable<PhotoItem?> candidates, IReadOnlyList<PhotoItem> gridOrder)
+    private static List<PhotoItem> VideosOnly(IEnumerable<PhotoItem?> candidates, IReadOnlyList<PhotoItem> gridOrder) =>
+        FilesWhere(item => item.IsVideo, candidates, gridOrder);
+
+    private static List<PhotoItem> FilesWhere(
+        Func<PhotoItem, bool> wanted, IEnumerable<PhotoItem?> candidates, IReadOnlyList<PhotoItem> gridOrder)
     {
         var position = new Dictionary<PhotoItem, int>();
         for (var index = 0; index < gridOrder.Count; index++)
@@ -26,8 +31,9 @@ public static class VideoSelectionRules
         }
 
         return candidates
-            .Where(item => item is { IsFolder: false, IsVideo: true })
+            .Where(item => item is { IsFolder: false })
             .Select(item => item!)
+            .Where(wanted)
             .Where(item => !DragPayloadBuilder.IsParentNavigationItem(item))
             .Where(item => !string.IsNullOrWhiteSpace(item.FilePath))
             .DistinctBy(item => item.FilePath, StringComparer.OrdinalIgnoreCase)
@@ -55,6 +61,24 @@ public static class VideoSelectionRules
         ArgumentNullException.ThrowIfNull(gridOrder);
 
         return VideosOnly(Candidates(clicked, selection), gridOrder);
+    }
+
+    /// <summary>
+    /// The raw files Convert negative acts on, in grid order, by the same rule.
+    /// </summary>
+    /// <param name="skipped">How many other files were in the selection.</param>
+    public static List<PhotoItem> ResolveRawTargets(
+        PhotoItem? clicked,
+        IReadOnlyList<PhotoItem> selection,
+        IReadOnlyList<PhotoItem> gridOrder,
+        out int skipped)
+    {
+        ArgumentNullException.ThrowIfNull(selection);
+        ArgumentNullException.ThrowIfNull(gridOrder);
+
+        var candidates = Candidates(clicked, selection).ToList();
+        skipped = FilesWhere(item => !item.IsRaw, candidates, gridOrder).Count;
+        return FilesWhere(item => item.IsRaw, candidates, gridOrder);
     }
 
     private static IEnumerable<PhotoItem?> Candidates(PhotoItem? clicked, IReadOnlyList<PhotoItem> selection)

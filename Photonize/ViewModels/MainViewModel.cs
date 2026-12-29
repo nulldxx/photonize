@@ -25,6 +25,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     private readonly TopazPhotoAIService _topazPhotoAIService;
     private readonly TagService _tagService;
     private readonly VideoEditService _videoEditService;
+    private readonly NegativeConverter _negativeConverter;
     private readonly WorkerQueue<PhotoItem> _thumbnailQueue;
     private CancellationTokenSource? _thumbnailLoadCancellation;
 
@@ -63,6 +64,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         _topazPhotoAIService = new TopazPhotoAIService();
         _tagService = new TagService();
         _videoEditService = new VideoEditService();
+        _negativeConverter = new NegativeConverter();
 
         // Initialize worker queue for parallel thumbnail loading
         // Use CPU core count for worker count and 0.2s stagger delay
@@ -97,6 +99,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         SliceVideoCommand = new RelayCommand<PhotoItem?>(async photo => await SliceVideoAsync(photo), CanSliceVideo);
         SpliceVideosCommand = new RelayCommand<PhotoItem?>(async photo => await SpliceVideosAsync(photo), CanSpliceVideos);
         ExtractClipCommand = new RelayCommand<PhotoItem?>(async photo => await ExtractClipAsync(photo), CanExtractClip);
+        ConvertNegativesCommand = new RelayCommand<PhotoItem?>(async photo => await ConvertNegativesAsync(photo));
 
         // If a command line directory is provided, use it instead of loading saved settings
         if (!string.IsNullOrEmpty(initialDirectory) && Directory.Exists(initialDirectory))
@@ -523,6 +526,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     public ICommand SliceVideoCommand { get; }
     public ICommand SpliceVideosCommand { get; }
     public ICommand ExtractClipCommand { get; }
+    public ICommand ConvertNegativesCommand { get; }
 
     private void LoadSavedSettings(bool skipDirectoryPath = false)
     {
@@ -1516,6 +1520,34 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         await ExportToFormatAsync(photo, ImageFormat.JPG);
     }
 
+    /// <summary>Asks once, for a whole batch, what to do about outputs that already exist.</summary>
+    private static OverwriteOption AskAboutOverwriting(List<string> existingFiles, string folderName)
+    {
+        const string options = "Choose an option:\n" +
+                               "• Yes: Overwrite all existing files\n" +
+                               "• No: Skip existing files\n" +
+                               "• Cancel: Cancel the entire export";
+
+        var message = existingFiles.Count == 1
+            ? $"The file '{existingFiles[0]}' already exists in the {folderName} folder.\n\n{options}"
+            : $"{existingFiles.Count} files already exist in the {folderName} folder:\n\n{string.Join("\n", existingFiles.Take(5))}" +
+              (existingFiles.Count > 5 ? $"\n...and {existingFiles.Count - 5} more" : "") +
+              $"\n\n{options}";
+
+        var result = MessageBox.Show(
+            message,
+            "Files Already Exist",
+            MessageBoxButton.YesNoCancel,
+            MessageBoxImage.Question);
+
+        return result switch
+        {
+            MessageBoxResult.Yes => OverwriteOption.OverwriteAll,
+            MessageBoxResult.No => OverwriteOption.SkipExisting,
+            _ => OverwriteOption.Cancel
+        };
+    }
+
     private async Task ExportToFormatAsync(PhotoItem? photo, ImageFormat format)
     {
         var photosToExport = BuildExportSelection(photo, out var skippedCount);
@@ -1526,42 +1558,6 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
                 StatusMessage = WithSkippedNote("Nothing to export.", skippedCount);
             return;
         }
-
-        // Check for existing files and ask about overwriting BEFORE showing progress dialog
-        Func<List<string>, OverwriteOption> overwriteCallback = (existingFiles) =>
-        {
-            string message;
-            if (existingFiles.Count == 1)
-            {
-                message = $"The file '{existingFiles[0]}' already exists in the {format} folder.\n\n" +
-                          "Choose an option:\n" +
-                          "• Yes: Overwrite all existing files\n" +
-                          "• No: Skip existing files\n" +
-                          "• Cancel: Cancel the entire export";
-            }
-            else
-            {
-                message = $"{existingFiles.Count} files already exist in the {format} folder:\n\n{string.Join("\n", existingFiles.Take(5))}" +
-                          (existingFiles.Count > 5 ? $"\n...and {existingFiles.Count - 5} more" : "") +
-                          "\n\nChoose an option:\n" +
-                          "• Yes: Overwrite all existing files\n" +
-                          "• No: Skip existing files\n" +
-                          "• Cancel: Cancel the entire export";
-            }
-
-            var result = MessageBox.Show(
-                message,
-                "Files Already Exist",
-                MessageBoxButton.YesNoCancel,
-                MessageBoxImage.Question);
-
-            return result switch
-            {
-                MessageBoxResult.Yes => OverwriteOption.OverwriteAll,
-                MessageBoxResult.No => OverwriteOption.SkipExisting,
-                _ => OverwriteOption.Cancel
-            };
-        };
 
         // Create progress dialog
         var progressDialog = new ProgressDialog
@@ -1599,7 +1595,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
                 photosToExport,
                 DirectoryPath,
                 format,
-                overwriteCallback,
+                existingFiles => AskAboutOverwriting(existingFiles, format.ToString()),
                 progress,
                 cts.Token);
 
@@ -2135,7 +2131,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         }
 
         // The dialog opens its own player on the same file, so the grid's has to
-        // let go first. RunVideoOperationAsync does this too, but not until the
+        // let go first. RunFileOperationAsync does this too, but not until the
         // dialog has already been and gone.
         StopVideoPlayback();
 
@@ -2153,7 +2149,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         var (path, start, end, precise) =
             (target.FilePath, dialog.ClipStart, dialog.ClipEnd, dialog.Precise);
 
-        await RunVideoOperationAsync(
+        await RunFileOperationAsync(
             title: "Extracting Clip",
             resultCaption: "Extract",
             operation: (progress, token) =>
@@ -2208,7 +2204,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
             return;
 
         var paths = targets.Select(item => item.FilePath).ToList();
-        await RunVideoOperationAsync(
+        await RunFileOperationAsync(
             title: "Slicing Video",
             resultCaption: "Slice",
             operation: (progress, token) =>
@@ -2237,14 +2233,52 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
             return;
 
         var paths = targets.Select(item => item.FilePath).ToList();
-        await RunVideoOperationAsync(
+        await RunFileOperationAsync(
             title: "Splicing Videos",
             resultCaption: "Splice",
             operation: (progress, token) => _videoEditService.SpliceAsync(paths, progress, token));
     }
 
+    private async Task ConvertNegativesAsync(PhotoItem? photo)
+    {
+        var targets = VideoSelectionRules.ResolveRawTargets(photo, _selectedPhotos, Photos, out var skipped);
+        if (targets.Count == 0)
+            return;
+
+        // Asked first, so that saying no cannot throw away a roll's worth of adjustments.
+        if (!ConfirmDiscardingUnsavedOrder("Converting negatives"))
+            return;
+
+        var wizard = new NegativeWizardDialog(targets.Select(item => item.FilePath).ToList())
+        {
+            Owner = Application.Current.MainWindow
+        };
+
+        if (wizard.ShowDialog() != true)
+            return;
+
+        await RunFileOperationAsync(
+            title: "Converting Negatives",
+            resultCaption: "Conversion",
+            operation: async (progress, token) =>
+            {
+                var (success, message) = await _negativeConverter.ConvertAsync(
+                    wizard.Jobs,
+                    DirectoryPath,
+                    existingFiles => AskAboutOverwriting(existingFiles, NegativeConverter.OutputFolderName),
+                    progress,
+                    token);
+
+                if (wizard.Unreadable.Count > 0)
+                    message += $"\n\nNot converted:\n{string.Join("\n", wizard.Unreadable)}";
+                if (skipped > 0)
+                    message += $"\n\n{skipped} other file{(skipped == 1 ? "" : "s")} skipped: only DNGs can be converted.";
+                return (success, message);
+            });
+    }
+
     /// <summary>
-    /// Both operations write into the folder being viewed, so both have to reload
+    /// These operations write into the folder being viewed, so all have to reload
     /// it afterwards -- and a reload re-derives order alphabetically, discarding a
     /// pending drag-reorder. Warn rather than silently throwing that away.
     /// </summary>
@@ -2265,7 +2299,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     /// <summary>
     /// The shared progress-dialog dance, following ExportToPhotoAIAsync.
     /// </summary>
-    private async Task RunVideoOperationAsync(
+    private async Task RunFileOperationAsync(
         string title,
         string resultCaption,
         Func<IProgress<(int current, int total, string status)>, CancellationToken, Task<(bool Success, string Message)>> operation)

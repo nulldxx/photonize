@@ -161,6 +161,15 @@ the same full demosaic.
 Raw files are deliberately excluded from export (ImageSharp cannot read one), Topaz
 PhotoAI and auto-caption; `PhotoItem.IsRaw` / `PhotoKind.raw` is the gate.
 
+**Negative conversion (Windows) is the one place DNG image data is decoded.**
+`LinearDngReader` reads only *lossy linear* DNGs (compression 34892: already demosaiced,
+8-bit JPEG tiles), which ImageSharp can decode; anything else is refused with a reason.
+Every tone step is per-channel, so `NegativeInversion` reduces the whole conversion to
+256-entry tables shared by the wizard preview and `NegativeConverter` — keep it that way,
+or the preview stops matching the export. `LinearDngWriter` embeds a straight
+`ProfileToneCurve` so raw editors do not add contrast. The reader, writer, detector and
+inversion are free of WPF types so they can be tested without a UI.
+
 ## UI Theming
 The application uses a comprehensive dark theme defined in `App.xaml`:
 - **Color palette**: Charcoal/dark gray backgrounds (#1E1E1E, #2D2D30, #3E3E42) with light text (#F1F1F1)

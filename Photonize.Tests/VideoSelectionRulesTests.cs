@@ -269,4 +269,33 @@ public class VideoSelectionRulesTests
         Assert.Null(VideoSelectionRules.ResolveSingleTarget(
             Image("p.jpg"), new List<PhotoItem> { video }, grid));
     }
+
+    [Fact]
+    public void RawTargetsAreTheSelectedDngsInGridOrder()
+    {
+        var a = Tile("a.dng");
+        var b = Tile("b.dng");
+        var photo = Image("c.jpg");
+        var clip = Video("d.mp4");
+        var grid = new List<PhotoItem> { Parent(), Folder("f"), a, b, photo, clip };
+
+        var targets = VideoSelectionRules.ResolveRawTargets(
+            a, new List<PhotoItem> { clip, b, photo, a, grid[1] }, grid, out var skipped);
+
+        Assert.Equal(new[] { "a.dng", "b.dng" }, Names(targets));
+        Assert.Equal(2, skipped);
+    }
+
+    [Fact]
+    public void ClickingADngOutsideTheSelectionConvertsItAlone()
+    {
+        var a = Tile("a.dng");
+        var b = Tile("b.dng");
+        var grid = new List<PhotoItem> { a, b };
+
+        var targets = VideoSelectionRules.ResolveRawTargets(b, new List<PhotoItem> { a }, grid, out var skipped);
+
+        Assert.Equal(new[] { "b.dng" }, Names(targets));
+        Assert.Equal(0, skipped);
+    }
 }
