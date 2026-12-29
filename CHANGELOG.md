@@ -7,12 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [Unreleased]
 
 ### Added
-- **Windows: "Convert negative to positive"**: right-clicking a DNG scan of film now offers **Convert negative to positive...**, which opens a wizard and writes the results as compressed DNGs to a `dng-positive` folder. **The originals are never changed**
+- **"Convert negative to positive" (Windows and macOS)**: right-clicking a DNG scan of film now offers **Convert negative to positive...**, which opens a wizard and writes the results as compressed DNGs to a `dng-positive` folder. **The originals are never changed**
   - **Every frame opens already cropped and toned.** Photonize finds the picture between the clear strips of film, ignoring the holder and the neighbouring frames, and compares the frames of a roll with one another so a misread one is corrected and flagged for checking
   - A live preview with a draggable crop, exposure, contrast, whites and blacks, rotate and flip, and a film base picker. Settings can be applied to the whole roll at once
   - Black-and-white film comes out neutral whatever light it was scanned with. Colour negatives have their orange mask removed, with warmth and tint to finish
   - The positives are ordinary DNGs that raw editors can open and adjust further, and keep the camera details and capture date. Edits previously made to the negative in Lightroom are deliberately not carried over
   - Works on DNGs saved with **lossy compression**. Others are listed with the reason; Adobe DNG Converter can re-save them (DNG 1.4 compatibility, lossy compression)
+  - Both clients use the same arithmetic, so a roll converts the same way on either
 - **Windows: "Video ▸ Extract clip"**: right-clicking a video now offers **Extract clip...**, which opens an iPhone-style trimmer — a preview above a filmstrip of the clip, with a handle at each end to drag inwards. The chosen range is written next to the source as `clip-clip.mp4`, and **the original is never touched**
   - Dragging a handle scrubs the preview to it and the read-out tracks it (`00:04.0 → 00:11.5 (7.5s)`); clicking anywhere on the strip moves the playhead without disturbing the range, and the play button previews just the selected range
   - **Fast by default, Precise on request.** Fast copies the streams: instant, and the picture is bit-for-bit the original. The catch is that a copied stream can only begin at a keyframe, so the clip may start a second or two before the mark — the dialog says so rather than leaving it to be discovered. **Precise** re-encodes so the cut lands on the frame you chose, at the cost of time and of flattening an HDR clip to standard range

@@ -59,6 +59,11 @@ struct ContentView: View {
         .sheet(item: $viewModel.tagFolderRequest) { request in
             TagFolderSheet(request: request)
         }
+        // Crop and tone for Convert Negative to Positive. Also resolves before the
+        // progress sheet.
+        .sheet(item: $viewModel.negativeWizard) { wizard in
+            NegativeWizardSheet(model: wizard)
+        }
     }
 }
 

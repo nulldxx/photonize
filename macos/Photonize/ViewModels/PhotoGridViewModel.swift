@@ -29,6 +29,8 @@ class PhotoGridViewModel: ObservableObject {
     /// Non-nil while the "move tagged images into sub-folders" sheet is up,
     /// collecting a destination folder name per tag (slice 10).
     @Published var tagFolderRequest: TagFolderRequest?
+    /// Non-nil while the wizard for converting negatives is open.
+    @Published var negativeWizard: NegativeWizardModel?
     /// The focus cursor for keyboard navigation. Published so the grid can scroll
     /// it into view as it moves.
     @Published var focusedPhotoID: PhotoItem.ID?
@@ -42,6 +44,7 @@ class PhotoGridViewModel: ObservableObject {
 
     private let fileRenamer = FileRenamer()
     private let imageExporter = ImageExporter()
+    private let negativeConverter = NegativeConverter()
     private let thumbnailGenerator = ThumbnailGenerator()
     private let thumbnailLoader = ThumbnailLoader()
     private let settingsManager = SettingsManager()
@@ -224,7 +227,7 @@ class PhotoGridViewModel: ObservableObject {
                     in: baseDirectory,
                     as: .webp,
                     overwrite: { [weak self] existing in
-                        self?.promptOverwrite(existing, format: .webp) ?? .cancel
+                        self?.promptOverwrite(existing, folderName: ExportFormat.webp.folderName) ?? .cancel
                     },
                     progress: { [weak self] current, total, status in
                         self?.operationProgress?.update(current: current, total: total, status: status)
@@ -725,7 +728,7 @@ class PhotoGridViewModel: ObservableObject {
                     in: baseDirectory,
                     as: format,
                     overwrite: { [weak self] existing in
-                        self?.promptOverwrite(existing, format: format) ?? .cancel
+                        self?.promptOverwrite(existing, folderName: format.folderName) ?? .cancel
                     },
                     progress: { [weak self] current, total, status in
                         self?.operationProgress?.update(current: current, total: total, status: status)
@@ -779,17 +782,17 @@ class PhotoGridViewModel: ObservableObject {
 
     /// The one overwrite prompt for a batch: Overwrite All / Skip Existing / Cancel,
     /// listing the clashing outputs (capped, as on Windows).
-    private func promptOverwrite(_ existing: [String], format: ExportFormat) -> OverwriteOption {
+    private func promptOverwrite(_ existing: [String], folderName: String) -> OverwriteOption {
         let alert = NSAlert()
         alert.messageText = "Files Already Exist"
 
         let listed = existing.prefix(5).joined(separator: "\n")
         let more = existing.count > 5 ? "\n…and \(existing.count - 5) more" : ""
         if existing.count == 1 {
-            alert.informativeText = "The file '\(existing[0])' already exists in the \(format.folderName) folder.\n\n"
+            alert.informativeText = "The file '\(existing[0])' already exists in the \(folderName) folder.\n\n"
                 + "• Overwrite All\n• Skip Existing\n• Cancel"
         } else {
-            alert.informativeText = "\(existing.count) files already exist in the \(format.folderName) folder:\n\n"
+            alert.informativeText = "\(existing.count) files already exist in the \(folderName) folder:\n\n"
                 + "\(listed)\(more)\n\n• Overwrite All\n• Skip Existing\n• Cancel"
         }
 
@@ -824,6 +827,102 @@ class PhotoGridViewModel: ObservableObject {
         if result.exported > 0 {
             directoryPath = result.outputURL.path
             Task { await loadPhotos() }
+        }
+    }
+
+    // MARK: - Convert negatives
+
+    /// Right-click → Convert Negative to Positive. Opens the wizard, then converts
+    /// behind the shared progress sheet and navigates into the output folder.
+    func convertNegatives(_ clicked: PhotoItem) {
+        let (targets, skipped) = Self.negativeTargets(clicked: clicked, selection: selectedPhotos, photos: photos)
+        guard !targets.isEmpty else { return }
+
+        Task {
+            // Asked first, so that saying no cannot throw away a roll's worth of adjustments.
+            if hasUnsavedChanges {
+                let proceed = await showConfirmation(
+                    title: "Unsaved Order",
+                    message: "Converting negatives leaves this folder, which will discard your unsaved photo order.\n\nContinue?")
+                guard proceed else { return }
+            }
+
+            let directory = URL(fileURLWithPath: directoryPath)
+            negativeWizard = NegativeWizardModel(urls: targets.map(\.filePath)) { [weak self] answer in
+                self?.negativeWizard = nil
+                guard let answer else { return }
+                self?.runNegativeConversion(answer, in: directory, skipped: skipped)
+            }
+        }
+    }
+
+    /// The raw files a conversion acts on, in grid order, and how many other files in the
+    /// selection it leaves out. The usual right-click rule: a tile inside the selection
+    /// stands for all of it, one outside it only for itself.
+    nonisolated static func negativeTargets(
+        clicked: PhotoItem, selection: Set<PhotoItem.ID>, photos: [PhotoItem]
+    ) -> (targets: [PhotoItem], skipped: Int) {
+        let candidates = selection.contains(clicked.id)
+            ? photos.filter { selection.contains($0.id) && !$0.isFolder }
+            : [clicked]
+        let targets = candidates.filter(\.isRaw)
+        return (targets, candidates.count - targets.count)
+    }
+
+    private func runNegativeConversion(_ answer: NegativeWizardModel.Answer, in directory: URL, skipped: Int) {
+        let progress = OperationProgress(
+            title: "Converting Negatives", status: "Preparing…", total: answer.jobs.count)
+        let converter = negativeConverter
+
+        progress.task = Task { @MainActor [weak self] in
+            do {
+                let result = try await converter.convert(
+                    answer.jobs,
+                    in: directory,
+                    overwrite: { [weak self] existing in
+                        self?.promptOverwrite(existing, folderName: NegativeConverter.outputFolderName) ?? .cancel
+                    },
+                    progress: { [weak self] current, total, status in
+                        self?.operationProgress?.update(current: current, total: total, status: status)
+                    }
+                )
+                self?.operationProgress = nil
+                self?.finishNegativeConversion(result, unreadable: answer.unreadable, skipped: skipped)
+            } catch is CancellationError {
+                self?.operationProgress = nil
+                // Reload, so that the folder shows up if any files were finished.
+                await self?.loadPhotos()
+                self?.statusMessage = "Conversion cancelled."
+            } catch {
+                self?.operationProgress = nil
+                self?.statusMessage = "Conversion failed: \(error.localizedDescription)"
+                self?.showAlert(title: "Conversion Failed", message: error.localizedDescription)
+            }
+        }
+        operationProgress = progress
+    }
+
+    private func finishNegativeConversion(_ result: NegativeConversionResult, unreadable: [String], skipped: Int) {
+        let failed = unreadable + result.failed
+        var parts = ["\(result.converted) converted"]
+        if result.skipped > 0 { parts.append("\(result.skipped) already there and skipped") }
+        if skipped > 0 { parts.append("\(skipped) other file(s) skipped") }
+        if !failed.isEmpty { parts.append("\(failed.count) failed") }
+
+        if !failed.isEmpty {
+            let more = failed.count > 15 ? "\n…and \(failed.count - 15) more" : ""
+            showAlert(
+                title: "Conversion Errors",
+                message: "\(failed.count) file(s) could not be converted:\n\n"
+                    + failed.prefix(15).joined(separator: "\n") + more)
+        }
+
+        Task {
+            if result.converted > 0 { directoryPath = result.outputURL.path }
+            let folder = directoryPath
+            await loadPhotos()
+            // Loading waits for the thumbnails, by when another folder may be open.
+            if directoryPath == folder { statusMessage = "Conversion complete: " + parts.joined(separator: ", ") }
         }
     }
 

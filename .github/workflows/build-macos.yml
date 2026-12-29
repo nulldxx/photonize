@@ -1,6 +1,9 @@
 name: Build macOS App
 
 on:
+  # Pushing a macos-* branch builds and tests it, for work done without a Mac to hand.
+  push:
+    branches: ['macos-*']
   workflow_dispatch:
     inputs:
       version:
@@ -23,7 +26,8 @@ jobs:
       - name: Extract version
         id: version
         run: |
-          VERSION="${{ github.event.inputs.version }}"
+          # A push supplies no version, so number those builds by run.
+          VERSION="${{ github.event.inputs.version || format('0.0.{0}', github.run_number) }}"
           # Remove 'v' prefix if present
           NUMERIC_VERSION=$(echo "$VERSION" | sed 's/^v//')
           echo "VERSION=$VERSION" >> $GITHUB_OUTPUT

@@ -519,10 +519,11 @@ struct PhotoContextMenu: View {
             deleteButton
 
         case .raw:
-            // The image menu without Export: nothing downstream of it can read raw.
+            // The image menu without Export, which cannot read raw.
             openButton
             showInFinderButton
             compareButton
+            convertNegativeButton
             sendToMenu
             tagsMenu
             Divider()
@@ -558,6 +559,11 @@ struct PhotoContextMenu: View {
             }
         }
         .disabled(!viewModel.canCompare)
+    }
+
+    /// Opens the wizard on the selected DNGs, or this one alone.
+    private var convertNegativeButton: some View {
+        Button("Convert Negative to Positive…") { viewModel.convertNegatives(photo) }
     }
 
     /// Export ▸ WebP / PNG / JPG. Shown for images and folders (a folder exports

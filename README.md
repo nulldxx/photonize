@@ -123,7 +123,7 @@ See [`macos/README.md`](macos/README.md) for full macOS documentation.
    - Move your mouse left and right to compare the images side-by-side
    - Press ESC or click "✕ Close" to exit the comparison view
 
-8. **Convert Film Negatives** (Optional, Windows)
+8. **Convert Film Negatives** (Optional)
    - Select the DNG scans, right-click one and choose **Convert negative to positive...**
    - Check each frame's crop and tone, then click **Convert**. Compressed DNG positives are written to a `dng-positive` folder and the originals are left alone
    - The DNGs must have been saved with lossy compression; Adobe DNG Converter can re-save others
@@ -158,8 +158,8 @@ See [`macos/README.md`](macos/README.md) for full macOS documentation.
 - TIFF (.tif, .tiff)
 - Adobe DNG (.dng) — shown from the JPEG preview embedded in the file, so both
   uncompressed and compressed raw appear. DNGs can be browsed, reordered, tagged
-  and renamed, but not exported, upscaled or auto-captioned. Windows can convert
-  scans of film negatives to positives.
+  and renamed, but not exported, upscaled or auto-captioned. Scans of film
+  negatives can be converted to positives.
 
 ## Supported Video Formats
 

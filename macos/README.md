@@ -26,7 +26,10 @@ A macOS desktop application for visually organizing and batch-renaming photograp
 
 **Raw:** Adobe DNG — shown from the JPEG preview embedded in the file, so both
 uncompressed and compressed raw appear. DNGs can be browsed, reordered, tagged and
-renamed, but not exported.
+renamed, but not exported. Scans of film negatives can be converted to positives:
+right-click one and choose **Convert Negative to Positive…**. Compressed DNGs are
+written to a `dng-positive` folder. The scans must have been saved with lossy
+compression; Adobe DNG Converter can re-save others.
 
 **Videos:** MP4, MOV, M4V — decoded natively by AVFoundation, no FFmpeg required
 
@@ -353,6 +356,7 @@ See the main repository LICENSE file.
 | WebP Export | ✓ | ✓ |
 | PNG/JPG Export | ✓ | ✓ |
 | Image Compare | ✓ | ✓ |
+| Convert negative DNGs to positives | ✓ | ✓ |
 | Quick Tagging (0-9) | ✓ | ✓ |
 | Tags sidecar (`.photonize-tags.json`) | ✓ | ✓ (shared format) |
 | Open folder from shell / Finder | ✓ (`-d`, Explorer verb) | ✓ (`-d`, `open`, Dock, Service) |
