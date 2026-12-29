@@ -134,7 +134,10 @@ jobs:
           path: PhotonizeInstaller-v${{ steps.version.outputs.NUMERIC_VERSION }}-x64.msi
 
   build-macos:
-    runs-on: macos-latest
+    # Not macos-latest: GitHub ran short of Apple silicon Macs in December 2026 and two
+    # releases never started. The build is universal either way. GitHub retires its Intel
+    # Macs during 2027, so this will have to go back.
+    runs-on: macos-15-intel
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
