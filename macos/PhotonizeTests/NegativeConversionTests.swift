@@ -363,13 +363,15 @@ final class TemporaryRoll {
         try FileManager.default.contentsOfDirectory(atPath: outputURL.path).sorted()
     }
 
-    /// Writes `image` as a DNG, or a 200x80 one with a plain ramp in it.
-    func addNegative(_ name: String, _ image: LinearImage? = nil) throws -> URL {
-        let image = image ?? NegativeConversionTests.paint(200, 80) { x, _ in
-            NegativeConversionTests.grey(Double(x) / 200)
-        }
+    /// A 200x80 DNG with a plain ramp in it. Made once: a debug build is slow at it.
+    private static let ramp: Data = {
+        let image = NegativeConversionTests.paint(200, 80) { x, _ in NegativeConversionTests.grey(Double(x) / 200) }
+        return LinearDngTests.write(image.pixels, image.width, image.height)
+    }()
+
+    func addNegative(_ name: String, _ dng: Data = ramp) throws -> URL {
         let file = url.appendingPathComponent(name)
-        try LinearDngTests.write(image.pixels, image.width, image.height).write(to: file)
+        try dng.write(to: file)
         return file
     }
 

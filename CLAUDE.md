@@ -173,6 +173,7 @@ The macOS client has the same classes under the same names in `macos/Photonize/S
 giving identical tables for identical pixels. **Change both or neither.** There only
 `JpegCodec.swift` uses ImageIO; the rest is plain Foundation, so it also compiles and runs
 on Linux. `JpegCodec` must never colour-manage: tile values are measurements, not colours.
+`JpegEncoder` exists because ImageIO halves colour resolution at any quality below 1.0.
 
 ## UI Theming
 The application uses a comprehensive dark theme defined in `App.xaml`:

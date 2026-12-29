@@ -9,7 +9,7 @@ final class JpegCodecTests: XCTestCase {
         for colour in colours {
             let pixels = (0..<64 * 64).flatMap { _ in colour }
 
-            let jpeg = try XCTUnwrap(JpegCodec.encode(JpegImage(width: 64, height: 64, pixels: pixels), quality: 0.9))
+            let jpeg = JpegEncoder.encode(JpegImage(width: 64, height: 64, pixels: pixels), quality: 90)
             let back = try XCTUnwrap(JpegCodec.decode(jpeg))
 
             for channel in 0..<3 {
@@ -24,18 +24,39 @@ final class JpegCodecTests: XCTestCase {
         XCTAssertNil(JpegSegments.frame(of: [0xFF, 0xD8, 0xFF, 0xC0, 0xFF, 0xFF, 8]))
     }
 
-    /// TEMPORARY: shows what ImageIO does at each quality.
-    func testProbeQuality() throws {
-        var pixels = [UInt8](repeating: 0, count: 512 * 512 * 3)
-        for i in 0..<512 * 512 {
-            pixels[i * 3] = UInt8((i % 512) / 2); pixels[i * 3 + 1] = UInt8((i * 7919) % 97 + 60); pixels[i * 3 + 2] = UInt8((i / 512) / 2)
+    /// Fine detail in brightness and colour, on a size that is not a whole number of blocks.
+    func testDetailSurvivesTheEncoder() throws {
+        let width = 203, height = 117
+        var pixels = [UInt8](repeating: 0, count: width * height * 3)
+        for i in 0..<width * height {
+            let x = i % width, y = i / width
+            pixels[i * 3] = UInt8(x)
+            pixels[i * 3 + 1] = UInt8(128 + 100 * sin(Double(x * y) / 300))
+            pixels[i * 3 + 2] = UInt8(x / 5 % 2 * 150 + 40)
         }
-        for q in stride(from: 0.7, through: 1.0, by: 0.02) {
-            let j = JpegCodec.encode(JpegImage(width: 512, height: 512, pixels: pixels), quality: q)!
-            let f = JpegSegments.frame(of: j)!
-            let back = JpegCodec.decode(j)!
-            let error = zip(pixels, back.pixels).reduce(0.0) { $0 + abs(Double($1.0) - Double($1.1)) } / Double(pixels.count)
-            print("PROBE q=\(q) sof=\(String(f.marker, radix: 16)) sampling=\(f.sampling) bytes=\(j.count) error=\(error)")
+        func error(_ quality: Int) throws -> (bytes: Int, mean: Double) {
+            let jpeg = JpegEncoder.encode(JpegImage(width: width, height: height, pixels: pixels), quality: quality)
+            let back = try XCTUnwrap(JpegCodec.decode(jpeg))
+            XCTAssertEqual([back.width, back.height], [width, height])
+            let total = zip(pixels, back.pixels).reduce(0) { $0 + abs(Int($1.0) - Int($1.1)) }
+            return (jpeg.count, Double(total) / Double(pixels.count))
         }
+
+        let (good, better) = (try error(90), try error(100))
+        XCTAssertLessThan(good.mean, 3)
+        XCTAssertLessThan(better.mean, 1)
+        XCTAssertLessThan(good.bytes, better.bytes)
+    }
+
+    /// The largest swings there are, which need the longest codes.
+    func testNoiseSurvivesTheEncoder() throws {
+        var random = SystemRandomNumberGenerator()
+        let pixels = (0..<64 * 64 * 3).map { _ in Bool.random(using: &random) ? UInt8(255) : 0 }
+
+        let jpeg = JpegEncoder.encode(JpegImage(width: 64, height: 64, pixels: pixels), quality: 100)
+        let back = try XCTUnwrap(JpegCodec.decode(jpeg))
+
+        let total = zip(pixels, back.pixels).reduce(0) { $0 + abs(Int($1.0) - Int($1.1)) }
+        XCTAssertLessThan(Double(total) / Double(pixels.count), 1.5)
     }
 }

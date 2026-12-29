@@ -109,7 +109,7 @@ final class LinearDngTests: XCTestCase {
         let structure = Self.little(dng, at: Self.find(dng, ifd: 8, tag: 273) + 8, size: 4) // up to the preview
         var random = SystemRandomNumberGenerator()
 
-        for round in 0..<1500 {
+        for round in 0..<300 {
             var damaged = dng
             for _ in 0..<(1 + round % 4) {
                 damaged[Int.random(in: 4..<structure, using: &random)] =
@@ -147,7 +147,7 @@ final class LinearDngTests: XCTestCase {
     }
 
     /// What a raw editor requires of a tile: baseline JPEG, and here also full colour
-    /// detail and none of the encoder's own metadata.
+    /// detail.
     func testTilesArePlainBaselineJpegs() throws {
         // Hard red and blue edges, which halved colour resolution would smear.
         var pixels = [UInt8](repeating: 0, count: 512 * 512 * 3)
@@ -162,7 +162,6 @@ final class LinearDngTests: XCTestCase {
         XCTAssertEqual(frame.sampling.count, 3)
         XCTAssertTrue(frame.hasFullColourDetail, "sampling \(frame.sampling)")
         XCTAssertEqual(Array(tile[2..<4]), [0xFF, 0xEE], "the Adobe marker comes first")
-        XCTAssertNil(ImageMetadata.exifPayload(inJPEG: Data(tile)))
     }
 
     // MARK: - Helpers

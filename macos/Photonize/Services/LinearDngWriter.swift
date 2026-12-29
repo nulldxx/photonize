@@ -11,9 +11,9 @@ import Foundation
 /// Mirrors the Windows client's `LinearDngWriter.cs`; keep the two in step.
 enum LinearDngWriter {
     static let tileSize = 512
-    static let tileQuality = 0.9
+    static let tileQuality = 90
     private static let previewSize = 2048
-    private static let previewQuality = 0.85
+    private static let previewQuality = 85
 
     private static let byte: UInt16 = 1, short: UInt16 = 3, long: UInt16 = 4
     private static let rational: UInt16 = 5, undefined: UInt16 = 7, signedRational: UInt16 = 10
@@ -48,7 +48,7 @@ enum LinearDngWriter {
         precondition(pixels.count == width * height * 3 && previewTable.count == 256)
 
         let small = preview(of: pixels, width: width, height: height, table: previewTable)
-        let preview = try jpeg(small, quality: previewQuality)
+        let preview = JpegEncoder.encode(small, quality: previewQuality)
         let tiles = try encodeTiles(pixels, width: width, height: height)
 
         var exif = source.flatMap { copyIfd($0, pointer: tagExifIfd, except: exifTagsToDrop) }
@@ -290,20 +290,11 @@ enum LinearDngWriter {
                     tile += pixels[from..<end]
                     for _ in columns..<tileSize { tile += pixels[(end - 3)..<end] }
                 }
-                try autoreleasepool {
-                    tiles.append(try jpeg(
-                        JpegImage(width: tileSize, height: tileSize, pixels: tile), quality: tileQuality))
-                }
+                tiles.append(JpegEncoder.encode(
+                    JpegImage(width: tileSize, height: tileSize, pixels: tile), quality: tileQuality))
             }
         }
         return tiles
-    }
-
-    private static func jpeg(_ image: JpegImage, quality: Double) throws -> [UInt8] {
-        guard let data = JpegCodec.encode(image, quality: quality) else {
-            throw DngFormatError("The picture could not be compressed.")
-        }
-        return data
     }
 
     private static func even(_ length: Int) -> Int { length + length % 2 }

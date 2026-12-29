@@ -22,7 +22,7 @@ final class NegativeWizardTests: XCTestCase {
 
     func testAFlaggedFrameStopsBeingFlaggedOnceSeenOrEdited() async throws {
         // The last scan's frame runs on, so it disagrees with the rest of the roll.
-        let (model, _) = try await open(lastRight: 420)
+        let (model, _) = try await open(misframed: true)
         XCTAssertEqual(model.frames.map(\.needsCropCheck), [false, false, false, true])
         XCTAssertEqual(model.uncheckedCount, 1)
 
@@ -77,7 +77,7 @@ final class NegativeWizardTests: XCTestCase {
     }
 
     func testApplyToAllLeavesCropAndFilmBaseUnlessAsked() async throws {
-        let (model, _) = try await open(lastRight: 420)
+        let (model, _) = try await open(misframed: true)
         let others = model.frames[3].settings
         model.edit {
             $0.exposure = 0.4
@@ -136,14 +136,22 @@ final class NegativeWizardTests: XCTestCase {
 
     // MARK: - Helpers
 
+    private static let scan = makeScan(right: 360)
+    private static let misframedScan = makeScan(right: 420)
+
+    private static func makeScan(right: Int) -> Data {
+        let image = NegativeConversionTests.strip(140, right)
+        return LinearDngTests.write(image.pixels, image.width, image.height)
+    }
+
     private final class Answers {
         var received: [NegativeWizardModel.Answer?] = []
     }
 
     /// A wizard that has finished reading four scans, the last optionally misframed.
-    private func open(lastRight: Int = 360, extra: [URL] = []) async throws -> (NegativeWizardModel, Answers) {
+    private func open(misframed: Bool = false, extra: [URL] = []) async throws -> (NegativeWizardModel, Answers) {
         let urls = try (0..<4).map { i in
-            try roll.addNegative("\(i).dng", NegativeConversionTests.strip(140, i == 3 ? lastRight : 360))
+            try roll.addNegative("\(i).dng", i == 3 && misframed ? Self.misframedScan : Self.scan)
         }
         let answers = Answers()
         let model = NegativeWizardModel(urls: urls + extra) { answers.received.append($0) }

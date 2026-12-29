@@ -1,11 +1,10 @@
 import Foundation
 import CoreGraphics
 import ImageIO
-import UniformTypeIdentifiers
 
-/// JPEG in and out of plain RGB bytes, with no colour management in between: a DNG
-/// tile's values are measurements, and converting them to a display's colours would
-/// change them.
+/// JPEG to plain RGB bytes, with no colour management in between: a DNG tile's values
+/// are measurements, and converting them to a display's colours would change them.
+/// `JpegEncoder` goes the other way.
 enum JpegCodec {
     static func decode(_ jpeg: [UInt8]) -> JpegImage? {
         guard let source = CGImageSourceCreateWithData(Data(jpeg) as CFData, nil),
@@ -46,20 +45,6 @@ enum JpegCodec {
             count = width * height * 3
         }
         return JpegImage(width: width, height: height, pixels: pixels)
-    }
-
-    /// Encodes interleaved RGB, without the metadata ImageIO would add.
-    static func encode(_ image: JpegImage, quality: Double) -> [UInt8]? {
-        guard let picture = cgImage(rgb: image.pixels, width: image.width, height: image.height) else { return nil }
-
-        let data = NSMutableData()
-        guard let destination = CGImageDestinationCreateWithData(
-            data as CFMutableData, UTType.jpeg.identifier as CFString, 1, nil
-        ) else { return nil }
-        CGImageDestinationAddImage(
-            destination, picture, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
-        guard CGImageDestinationFinalize(destination) else { return nil }
-        return JpegSegments.stripped([UInt8](data as Data))
     }
 
     /// Wraps interleaved RGB bytes, taken to be sRGB, as an image.
